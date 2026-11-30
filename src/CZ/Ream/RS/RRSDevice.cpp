@@ -8,6 +8,7 @@
 #include <sys/stat.h>
 #include <xf86drm.h>
 #include <gbm.h>
+#include <unistd.h>
 
 using namespace CZ;
 

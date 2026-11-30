@@ -3,6 +3,7 @@
 #include <CZ/Ream/RCore.h>
 #include <gbm.h>
 #include <xf86drm.h>
+#include <unistd.h>
 
 using namespace CZ;
 
