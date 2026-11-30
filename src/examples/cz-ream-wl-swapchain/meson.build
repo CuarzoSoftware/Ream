@@ -5,4 +5,4 @@ executable(
         dependency('wayland-client'),
         cz_ream_dep
     ],
-    install : true)
+    install : false)
