@@ -449,13 +449,18 @@ std::shared_ptr<RDRMFramebuffer> RGLImage::drmFb(RDevice *device) const noexcept
 
     data.drmFb = RDRMFramebuffer::MakeFromGBMBo(gbmBo(device));
 
+    // E.g. an imported dma-buf (FromDMA()): its bo, if it was imported by this device
+    if (!data.drmFb && m_bo && m_bo->allocator() == device)
+        data.drmFb = RDRMFramebuffer::MakeFromGBMBo(m_bo);
+
+    // Otherwise imported by this device (not the main one: e.g. scanned out on another GPU)
     if (!data.drmFb && m_bo)
     {
         auto dmaInfo { m_bo->dmaExport() };
 
         if (dmaInfo.has_value())
         {
-            data.drmFb = RDRMFramebuffer::MakeFromDMA(dmaInfo.value());
+            data.drmFb = RDRMFramebuffer::MakeFromDMA(dmaInfo.value(), device);
             dmaInfo->closeFds();
         }
     }

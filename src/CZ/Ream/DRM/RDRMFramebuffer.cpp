@@ -1,3 +1,5 @@
+#include <cstring>
+#include <cerrno>
 #include <CZ/Ream/DRM/RDRMFormat.h>
 #include <CZ/Ream/DRM/RDRMFramebuffer.h>
 #include <CZ/Ream/GBM/RGBMBo.h>
@@ -112,7 +114,10 @@ std::shared_ptr<RDRMFramebuffer> RDRMFramebuffer::MakeFromGBMBo(std::shared_ptr<
 
     if (!CreateFb(bo->allocator(), bo->planeCount(), size.width(), size.height(), format, modifiers, handles, stride, offset, &id, &hasModifier))
     {
-        device->log(CZError, CZLN, "Failed to create RDRMFramebuffer from RGBMBo");
+        const int err { errno };
+        device->log(CZError, CZLN, "Failed to create RDRMFramebuffer from RGBMBo ({}x{} {} {}, {} plane(s), stride {}): {}",
+                    size.width(), size.height(), RDRMFormat::FormatName(format), RDRMFormat::ModifierName(modifiers[0]),
+                    bo->planeCount(), stride[0], strerror(err));
         return {};
     }
 
@@ -162,7 +167,10 @@ std::shared_ptr<RDRMFramebuffer> RDRMFramebuffer::MakeFromDMA(const RDMABufferIn
 
     if (!CreateFb(device, dmaInfo.planeCount, dmaInfo.width, dmaInfo.height, format, modifiers, handles, dmaInfo.stride, dmaInfo.offset, &id, &hasModifier))
     {
-        device->log(CZError, CZLN, "Failed to create RDRMFramebuffer from RGBMBo");
+        const int err { errno };
+        device->log(CZError, CZLN, "Failed to create RDRMFramebuffer from DMA-BUF ({}x{} {} {}, {} plane(s), stride {}): {}",
+                    dmaInfo.width, dmaInfo.height, RDRMFormat::FormatName(format), RDRMFormat::ModifierName(dmaInfo.modifier),
+                    dmaInfo.planeCount, dmaInfo.stride[0], strerror(err));
         CloseHandles(device->drmFd(), handles, dmaInfo.planeCount);
         return {};
     }
