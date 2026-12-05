@@ -453,8 +453,9 @@ std::shared_ptr<RDRMFramebuffer> RGLImage::drmFb(RDevice *device) const noexcept
     if (!data.drmFb && m_bo && m_bo->allocator() == device)
         data.drmFb = RDRMFramebuffer::MakeFromGBMBo(m_bo);
 
-    // Otherwise imported by this device (not the main one: e.g. scanned out on another GPU)
-    if (!data.drmFb && m_bo)
+    // Otherwise imported by this device (not the main one: e.g. scanned out on another GPU). Not
+    // the same buffer again on its own device: the display refused it already
+    if (!data.drmFb && m_bo && m_bo->allocator() != device)
     {
         auto dmaInfo { m_bo->dmaExport() };
 

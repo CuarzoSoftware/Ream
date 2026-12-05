@@ -125,12 +125,16 @@ std::shared_ptr<RDRMFramebuffer> RDRMFramebuffer::MakeFromGBMBo(std::shared_ptr<
     for (int i = 0; i < bo->planeCount(); i++)
         handlesVec.emplace_back(handles[i]);
 
-    return std::shared_ptr<RDRMFramebuffer>(new RDRMFramebuffer(
+    auto fb { std::shared_ptr<RDRMFramebuffer>(new RDRMFramebuffer(
         core, device, id,
         size,
         format,
         modifiers[0],
-        hasModifier, handlesVec, CZOwn::Borrow));
+        hasModifier, handlesVec, CZOwn::Borrow)) };
+
+    // The handles are the bo's: it lives as long as the framebuffer
+    fb->m_gbmBo = std::move(bo);
+    return fb;
 }
 
 std::shared_ptr<RDRMFramebuffer> RDRMFramebuffer::MakeFromDMA(const RDMABufferInfo &dmaInfo, RDevice *importer) noexcept
@@ -145,6 +149,15 @@ std::shared_ptr<RDRMFramebuffer> RDRMFramebuffer::MakeFromDMA(const RDMABufferIn
 
     if (!importer)
         importer = core->mainDevice();
+
+    // Imported through GBM: the GEM handles are shared with the renderer of the same DRM fd (an
+    // already imported buffer gets its existing handle). GBM refcounts them, while closing them
+    // here would free the renderer's buffer (e.g. amdgpu then rejects its next CS with ENOENT)
+    if (importer->gbmDevice())
+    {
+        auto bo { RGBMBo::MakeFromDMA(dmaInfo, importer) };
+        return bo ? MakeFromGBMBo(std::move(bo)) : nullptr;
+    }
 
     UInt32 id { 0 };
     bool hasModifier;

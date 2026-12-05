@@ -67,7 +67,7 @@ std::shared_ptr<RGBMBo> RGBMBo::Make(SkISize size, const RDRMFormat &format, RDe
             bo = gbm_bo_create(allocator->gbmDevice(), size.width(), size.height(), format.format(), GBM_BO_USE_SCANOUT | GBM_BO_USE_RENDERING | GBM_BO_USE_LINEAR);
         }
 
-        if (format.modifiers().contains(DRM_FORMAT_MOD_INVALID))
+        if (!bo && format.modifiers().contains(DRM_FORMAT_MOD_INVALID))
         {
             hasModifier = false;
             bo = gbm_bo_create(allocator->gbmDevice(), size.width(), size.height(), format.format(), GBM_BO_USE_SCANOUT | GBM_BO_USE_RENDERING);
@@ -171,25 +171,38 @@ std::shared_ptr<RGBMBo> RGBMBo::MakeFromDMA(const RDMABufferInfo &dmaInfo, RDevi
         data.strides[i] = dmaInfo.stride[i];
     }
 
-    bool hasModifier;
+    // The legacy import (no modifier): a single plane, its layout implicit (e.g. amdgpu's buffers
+    // allocated without a modifier list report DRM_FORMAT_MOD_INVALID)
+    gbm_import_fd_data legacy {};
+    legacy.fd = dmaInfo.fd[0];
+    legacy.width = dmaInfo.width;
+    legacy.height = dmaInfo.height;
+    legacy.stride = dmaInfo.stride[0];
+    legacy.format = dmaInfo.format;
+    const bool canImportLegacy { dmaInfo.planeCount == 1 && dmaInfo.offset[0] == 0 };
+
+    bool hasModifier { false };
     gbm_bo *bo {};
 
-    if (dmaInfo.modifier != DRM_FORMAT_MOD_INVALID)
+    // Scanout is only a wish: buffers the display can't scan out (e.g. amdgpu's tiled ones not
+    // allocated for scanout) are refused with it, but still rendered to and textured from
+    for (const UInt32 usage : { UInt32(GBM_BO_USE_RENDERING | GBM_BO_USE_SCANOUT), UInt32(GBM_BO_USE_RENDERING) })
     {
-        hasModifier = true;
-        bo = gbm_bo_import(importer->gbmDevice(), GBM_BO_IMPORT_FD_MODIFIER, &data, GBM_BO_USE_RENDERING | GBM_BO_USE_SCANOUT);
-    }
+        if (dmaInfo.modifier != DRM_FORMAT_MOD_INVALID)
+        {
+            hasModifier = true;
+            bo = gbm_bo_import(importer->gbmDevice(), GBM_BO_IMPORT_FD_MODIFIER, &data, usage);
+        }
 
-    if (!bo && dmaInfo.modifier == DRM_FORMAT_MOD_INVALID)
-    {
-        hasModifier = false;
-        bo = gbm_bo_import(importer->gbmDevice(), GBM_BO_IMPORT_FD, &data, GBM_BO_USE_RENDERING | GBM_BO_USE_SCANOUT);
-    }
+        if (!bo && (dmaInfo.modifier == DRM_FORMAT_MOD_INVALID || dmaInfo.modifier == DRM_FORMAT_MOD_LINEAR) && canImportLegacy)
+        {
+            hasModifier = false;
+            const UInt32 linear { dmaInfo.modifier == DRM_FORMAT_MOD_LINEAR ? (UInt32)GBM_BO_USE_LINEAR : 0u };
+            bo = gbm_bo_import(importer->gbmDevice(), GBM_BO_IMPORT_FD, &legacy, usage | linear);
+        }
 
-    if (!bo && dmaInfo.modifier == DRM_FORMAT_MOD_LINEAR)
-    {
-        hasModifier = false;
-        bo = gbm_bo_import(importer->gbmDevice(), GBM_BO_IMPORT_FD, &data, GBM_BO_USE_RENDERING | GBM_BO_USE_SCANOUT | GBM_BO_USE_LINEAR);
+        if (bo)
+            break;
     }
 
     if (!bo)
