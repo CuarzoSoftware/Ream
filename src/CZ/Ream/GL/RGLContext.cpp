@@ -54,15 +54,29 @@ static Threads threads {};
 
 struct DeadThreadCleaner
 {
+    // Constructed in GetData(), under the lock
     DeadThreadCleaner() noexcept
     {
         threads.deadThreads.erase(pthread_self());
         threads.threads[pthread_self()] = std::make_shared<RGLThreadDataManager>();
     }
 
+    // Runs when the thread exits, while other threads may be using `threads` (e.g. a render thread
+    // that just uninitialized its output, while another output's thread renders and looks itself up
+    // in GetData()): under the lock, like every other access. The thread's data is released here
+    // too (the lock is reentrant, see RLockGuard).
     ~DeadThreadCleaner() noexcept
     {
-        threads.threads.erase(pthread_self());
+        RLockGuard lock {};
+        std::shared_ptr<RGLThreadDataManager> data;
+
+        if (auto it { threads.threads.find(pthread_self()) }; it != threads.threads.end())
+        {
+            data = std::move(it->second);
+            threads.threads.erase(it);
+        }
+
+        data.reset();
     }
 };
 
@@ -166,6 +180,7 @@ struct CZ::RGLThreadDataManager
 
     ~RGLThreadDataManager() noexcept
     {
+        RLockGuard lock {};
         releaseData();
         threads.deadThreads.emplace(pthread_self());
         assert(devicesData.empty());
