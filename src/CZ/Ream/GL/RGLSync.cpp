@@ -125,8 +125,34 @@ RGLSync::~RGLSync() noexcept
     device()->eglDisplayProcs().eglDestroySyncKHR(device()->eglDisplay(), m_eglSync);
 }
 
+bool RGLSync::signaled() const noexcept
+{
+    if (m_signaled.load(std::memory_order_relaxed))
+        return true;
+
+    const auto &procs { device()->eglDisplayProcs() };
+
+    if (!procs.eglGetSyncAttribKHR)
+        return false;
+
+    EGLint status { EGL_UNSIGNALED_KHR };
+
+    if (procs.eglGetSyncAttribKHR(device()->eglDisplay(), m_eglSync, EGL_SYNC_STATUS_KHR, &status) == EGL_TRUE
+        && status == EGL_SIGNALED_KHR)
+    {
+        m_signaled.store(true, std::memory_order_relaxed);
+        return true;
+    }
+
+    return false;
+}
+
 bool RGLSync::gpuWait(RDevice *waiter) const noexcept
 {
+    // Most waits are on long-signaled fences, e.g. of images drawn frame after frame
+    if (m_signaled.load(std::memory_order_relaxed))
+        return true;
+
     RLockGuard lock {};
 
     if (!waiter)
@@ -140,12 +166,17 @@ bool RGLSync::gpuWait(RDevice *waiter) const noexcept
         // OpenGL guarantees command ordering within the same context and thread
         if (!isExternal() && std::this_thread::get_id() == m_threadId)
             return true;
+        else if (signaled())
+            return true;
         else
         {
             auto curr { RGLMakeCurrent::FromDevice(device(), true) };
             return device()->eglDisplayProcs().eglWaitSyncKHR(device()->eglDisplay(), m_eglSync, 0) == EGL_TRUE;
         }
     }
+
+    if (signaled())
+        return true;
 
     if (!device()->caps().SyncExport || !waiter->caps().SyncImport)
         return false;
@@ -167,6 +198,9 @@ bool RGLSync::gpuWait(RDevice *waiter) const noexcept
 
 int RGLSync::cpuWait(int timeoutMs) const noexcept
 {
+    if (m_signaled.load(std::memory_order_relaxed))
+        return 1;
+
     RLockGuard lock {};
 
     auto curr { RGLMakeCurrent::FromDevice(device(), true) };
@@ -180,7 +214,10 @@ int RGLSync::cpuWait(int timeoutMs) const noexcept
             timeoutMs < 0 ? EGL_FOREVER_KHR : timeoutMs * 1000000);
 
         if (ret == EGL_CONDITION_SATISFIED_KHR)
+        {
+            m_signaled.store(true, std::memory_order_relaxed);
             return 1;
+        }
         else if (ret == EGL_TIMEOUT_EXPIRED)
             return 0;
     }

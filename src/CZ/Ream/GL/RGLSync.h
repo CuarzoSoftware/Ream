@@ -5,6 +5,7 @@
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
 #include <thread>
+#include <atomic>
 
 /**
  * @brief OpenGL backend implementation of RSync.
@@ -54,7 +55,12 @@ public:
 
 private:
     RGLSync(std::shared_ptr<RCore> core, RGLDevice *device, EGLSyncKHR sync, bool isExternal) noexcept;
+
+    // Whether the fence is known to be signaled. Once it is, it stays so: waits return at once,
+    // without EGL calls (each one validates the sync against every sync alive on the display)
+    bool signaled() const noexcept;
     EGLSyncKHR m_eglSync;
+    mutable std::atomic<bool> m_signaled { false };
 };
 
 #endif // RGLSYNC_H
