@@ -4,6 +4,7 @@
 #include <gbm.h>
 #include <xf86drm.h>
 #include <unistd.h>
+#include <cstring>
 
 using namespace CZ;
 

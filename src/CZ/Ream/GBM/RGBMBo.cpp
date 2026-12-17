@@ -8,6 +8,7 @@
 
 #include <drm_fourcc.h>
 #include <gbm.h>
+#include <optional>
 
 using namespace CZ;
 

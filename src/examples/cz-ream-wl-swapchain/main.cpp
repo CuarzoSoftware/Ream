@@ -9,6 +9,7 @@
 #include <wayland-client.h>
 #include <wayland-egl.h>
 #include "xdg-shell.h"
+#include <cstring>
 
 using namespace CZ;
 

@@ -5,6 +5,7 @@
 #include <CZ/Ream/RLog.h>
 
 #include <cstring>
+#include <optional>
 #include <fcntl.h>
 #include <unistd.h>
 #include <xf86drm.h>

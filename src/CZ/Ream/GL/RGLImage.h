@@ -7,6 +7,7 @@
 #include <CZ/Ream/GL/RGLFormat.h>
 #include <CZ/Ream/GL/RGLContext.h>
 #include <EGL/egl.h>
+#include <optional>
 #include <unordered_map>
 
 namespace CZ

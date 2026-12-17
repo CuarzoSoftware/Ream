@@ -4,6 +4,7 @@
 #include <CZ/Ream/RS/RRSCore.h>
 #include <CZ/Core/Utils/CZVectorUtils.h>
 #include <wayland-client-protocol.h>
+#include <cstring>
 
 using namespace CZ;
 

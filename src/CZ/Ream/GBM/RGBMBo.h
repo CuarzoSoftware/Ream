@@ -7,6 +7,7 @@
 #include <CZ/Ream/RObject.h>
 #include <CZ/Ream/RDMABufferInfo.h>
 #include <memory>
+#include <optional>
 #include <gbm.h>
 
 /**
