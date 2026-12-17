@@ -1272,7 +1272,11 @@ bool RVKDevice::initDRM() noexcept
                         m_drmNode = "Unknown Device";
                     else
                     {
-                        m_drmFdReadOnly = open(m_drmNode.c_str(), O_RDONLY | O_CLOEXEC);
+                        // For DRM leases, only with the primary node (DRM master): opening it from a
+                        // render node (headless processes, e.g. the asset broker) would make this
+                        // process DRM master if nobody is, and the compositor then can't take the GPU
+                        if (drmGetNodeTypeFromFd(m_drmFd) == DRM_NODE_PRIMARY)
+                            m_drmFdReadOnly = open(m_drmNode.c_str(), O_RDONLY | O_CLOEXEC);
                         log = RLog.newWithContext(CZStringUtils::SubStrAfterLastOf(m_drmNode, "/"));
                     }
 

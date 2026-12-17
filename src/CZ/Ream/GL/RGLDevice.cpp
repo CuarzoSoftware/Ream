@@ -137,19 +137,6 @@ bool RGLDevice::initEGLDisplayWL() noexcept
     m_eglDeviceExtensions.EXT_device_drm_render_node = CZStringUtils::CheckExtension(deviceExtensions, "EGL_EXT_device_drm_render_node");
     m_eglDeviceExtensions.EXT_device_drm = CZStringUtils::CheckExtension(deviceExtensions, "EGL_EXT_device_drm");
 
-    if (eglDeviceExtensions().EXT_device_drm)
-    {
-        const char *primaryNode = core().clientEGLProcs().eglQueryDeviceStringEXT(eglDevice(), EGL_DRM_DEVICE_FILE_EXT);
-
-        if (primaryNode)
-        {
-            m_drmFdReadOnly = open(primaryNode, O_RDONLY);
-
-            if (m_drmFdReadOnly >= 0)
-                setDRMDriverName(m_drmFdReadOnly);
-        }
-    }
-
     if (!eglDeviceExtensions().EXT_device_drm_render_node)
     {
         log(CZWarning, CZLN, "EGL_EXT_device_drm_render_node extension not available. GBM allocator disabled");
@@ -178,6 +165,10 @@ bool RGLDevice::initEGLDisplayWL() noexcept
     struct stat stat;
     if (fstat(drmFd, &stat) == 0)
         m_id = stat.st_rdev;
+
+    // From the render node: opening the primary one (even read-only) makes this process DRM master
+    // if nobody is, and the compositor (e.g. starting at the same time) then can't take the GPU
+    setDRMDriverName(drmFd);
 
     gbm_device *gbm { gbm_create_device(drmFd) };
 
@@ -230,7 +221,11 @@ bool RGLDevice::initEGLDisplayDRM() noexcept
         m_drmNode = "Unknown Device";
     else
     {
-        m_drmFdReadOnly = open(m_drmNode.c_str(), O_RDONLY | O_CLOEXEC);
+        // For DRM leases, only with the primary node (DRM master): opening it from a render node
+        // (headless processes, e.g. the asset broker) would make this process DRM master if nobody
+        // is, and the compositor (e.g. starting at the same time) then can't take the GPU
+        if (drmGetNodeTypeFromFd(m_drmFd) == DRM_NODE_PRIMARY)
+            m_drmFdReadOnly = open(m_drmNode.c_str(), O_RDONLY | O_CLOEXEC);
         log = RLog.newWithContext(CZStringUtils::SubStrAfterLastOf(m_drmNode, "/"));
     }
 
